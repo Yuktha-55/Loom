@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom — Search</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div>
+        <a href="home.html" class="brand-logo">Loom</a>
+        <nav class="nav-links">
+          <a href="home.html" class="nav-link">🏠 Home</a>
+          <a href="search.html" class="nav-link active">🔍 Search</a>
+          <a href="profile.html" class="nav-link">👤 Profile</a>
+        </nav>
+      </div>
+      <div class="logout-wrap">
+        <button id="logout-btn" class="btn btn-secondary btn-block">Logout</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <h1 class="page-title">Search</h1>
+
+      <form id="search-form" style="display:flex; gap:0.5rem; margin-bottom:1.5rem;">
+        <input type="text" id="search-input" class="input" placeholder="Search people or posts..." required />
+        <button type="submit" class="btn">Search</button>
+      </form>
+
+      <div id="users-section" class="hidden">
+        <h3 style="margin-bottom:0.75rem; color:var(--text-muted);">People</h3>
+        <div id="users-results"></div>
+      </div>
+
+      <div id="posts-section" class="hidden" style="margin-top:1.5rem;">
+        <h3 style="margin-bottom:0.75rem; color:var(--text-muted);">Posts</h3>
+        <div id="posts-results"></div>
+      </div>
+
+      <div id="search-empty" class="empty-state">Search for people by name/username or posts by keyword.</div>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    Auth.requireAuth();
+    const currentUser = Auth.getUser();
+    document.getElementById("logout-btn").addEventListener("click", Auth.logout);
+
+    document.getElementById("search-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = document.getElementById("search-input").value.trim();
+      if (!q) return;
+
+      const usersSection = document.getElementById("users-section");
+      const postsSection = document.getElementById("posts-section");
+      const usersResults = document.getElementById("users-results");
+      const postsResults = document.getElementById("posts-results");
+      const empty = document.getElementById("search-empty");
+
+      empty.classList.add("hidden");
+      usersResults.innerHTML = "";
+      postsResults.innerHTML = "";
+
+      try {
+        const res = await API.search(q);
+        const users = res.users || [];
+        const posts = res.posts || [];
+
+        if (users.length > 0) {
+          usersSection.classList.remove("hidden");
+          users.forEach((u) => {
+            const row = document.createElement("a");
+            row.href = `profile.html?id=${encodeURIComponent(u._id || u.id)}`;
+            row.className = "user-row";
+            row.innerHTML = `
+              <div class="post-author">
+                ${renderAvatar(u)}
+                <div>
+                  <span class="author-name">${escapeHtml(u.name || u.username)}</span>
+                  <span class="author-meta">@${escapeHtml(u.username || "user")}</span>
+                </div>
+              </div>
+              <span class="btn btn-secondary" style="font-size:0.8rem;">View</span>
+            `;
+            usersResults.appendChild(row);
+          });
+        } else {
+          usersSection.classList.add("hidden");
+        }
+
+        if (posts.length > 0) {
+          postsSection.classList.remove("hidden");
+          posts.forEach((p) => {
+            postsResults.appendChild(renderPostCard(p, currentUser));
+          });
+        } else {
+          postsSection.classList.add("hidden");
+        }
+
+        if (users.length === 0 && posts.length === 0) {
+          empty.textContent = `No results found for "${q}".`;
+          empty.classList.remove("hidden");
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom — Profile</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div>
+        <a href="home.html" class="brand-logo">Loom</a>
+        <nav class="nav-links">
+          <a href="home.html" class="nav-link">🏠 Home</a>
+          <a href="search.html" class="nav-link">🔍 Search</a>
+          <a href="profile.html" class="nav-link active">👤 Profile</a>
+        </nav>
+      </div>
+      <div class="logout-wrap">
+        <button id="logout-btn" class="btn btn-secondary btn-block">Logout</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div id="profile-card" class="card">
+        <div class="empty-state">Loading profile...</div>
+      </div>
+
+      <h2 class="page-title">Posts</h2>
+      <div id="profile-posts"></div>
+    </main>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div class="modal-overlay" id="edit-modal">
+    <div class="modal">
+      <h2 class="page-title">Edit Profile</h2>
+      <form id="edit-profile-form">
+        <div class="form-group">
+          <label for="edit-name">Name</label>
+          <input type="text" id="edit-name" class="input" required />
+        </div>
+        <div class="form-group">
+          <label for="edit-bio">Bio</label>
+          <textarea id="edit-bio" class="input" placeholder="Tell us about yourself"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="edit-picture">Profile Picture</label>
+          <input type="file" id="edit-picture" class="input" accept="image/*" />
+        </div>
+        <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" id="close-modal-btn">Cancel</button>
+          <button type="submit" class="btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    Auth.requireAuth();
+    let currentUser = Auth.getUser();
+    const params = new URLSearchParams(window.location.search);
+    const targetId = params.get("id") || currentUser?._id || currentUser?.id;
+
+    document.getElementById("logout-btn").addEventListener("click", Auth.logout);
+
+    const editModal = document.getElementById("edit-modal");
+    document.getElementById("close-modal-btn").addEventListener("click", () => {
+      editModal.classList.remove("open");
+    });
+
+    let viewedUser = null;
+
+    async function loadProfile() {
+      const card = document.getElementById("profile-card");
+      const postsWrap = document.getElementById("profile-posts");
+      try {
+        const res = await API.getProfile(targetId);
+        const user = res.user || res;
+        const posts = res.posts || [];
+        viewedUser = user;
+
+        const isOwn = String(user._id || user.id) === String(currentUser?._id || currentUser?.id);
+        const followers = Array.isArray(user.followers) ? user.followers : [];
+        const following = Array.isArray(user.following) ? user.following : [];
+        const isFollowing = followers.some(
+          (f) => String(f._id || f) === String(currentUser?._id || currentUser?.id)
+        );
+
+        card.innerHTML = `
+          <div class="profile-header">
+            <div class="profile-info">
+              ${renderAvatar(user, "avatar-lg")}
+              <div>
+                <h1 style="font-size:1.35rem;">${escapeHtml(user.name || user.username)}</h1>
+                <div class="author-meta">@${escapeHtml(user.username || "user")}</div>
+              </div>
+            </div>
+            ${
+              isOwn
+                ? `<button class="btn btn-secondary" id="open-edit-btn">Edit Profile</button>`
+                : `<button class="btn ${isFollowing ? "btn-secondary" : ""}" id="follow-btn">${
+                    isFollowing ? "Unfollow" : "Follow"
+                  }</button>`
+            }
+          </div>
+          ${user.bio ? `<p class="post-body">${escapeHtml(user.bio)}</p>` : ""}
+          <div class="profile-stats">
+            <span><strong>${posts.length}</strong> Posts</span>
+            <span><strong id="follower-count">${followers.length}</strong> Followers</span>
+            <span><strong>${following.length}</strong> Following</span>
+          </div>
+        `;
+
+        if (isOwn) {
+          document.getElementById("open-edit-btn").addEventListener("click", () => {
+            document.getElementById("edit-name").value = user.name || "";
+            document.getElementById("edit-bio").value = user.bio || "";
+            editModal.classList.add("open");
+          });
+        } else {
+          const followBtn = document.getElementById("follow-btn");
+          followBtn.addEventListener("click", async () => {
+            try {
+              await API.toggleFollow(user._id || user.id);
+              await loadProfile();
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          });
+        }
+
+        postsWrap.innerHTML = "";
+        if (posts.length === 0) {
+          postsWrap.innerHTML = `<div class="empty-state">No posts yet.</div>`;
+        } else {
+          posts.forEach((post) => {
+            postsWrap.appendChild(renderPostCard(post, currentUser, { onDelete: loadProfile }));
+          });
+        }
+      } catch (err) {
+        card.innerHTML = `<div class="empty-state">Could not load profile.</div>`;
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById("edit-profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const formData = new FormData();
+      formData.append("name", document.getElementById("edit-name").value.trim());
+      formData.append("bio", document.getElementById("edit-bio").value.trim());
+      const pic = document.getElementById("edit-picture").files[0];
+      if (pic) formData.append("profilePicture", pic);
+
+      try {
+        const updated = await API.updateProfile(formData);
+        const updatedUser = updated.user || updated;
+        Auth.setUser({ ...currentUser, ...updatedUser });
+        currentUser = Auth.getUser();
+        editModal.classList.remove("open");
+        showToast("Profile updated!");
+        await loadProfile();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    loadProfile();
+  </script>
+</body>
+</html>

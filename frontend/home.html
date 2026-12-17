@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom — Home</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div>
+        <a href="home.html" class="brand-logo">Loom</a>
+        <nav class="nav-links">
+          <a href="home.html" class="nav-link active">🏠 Home</a>
+          <a href="search.html" class="nav-link">🔍 Search</a>
+          <a href="profile.html" class="nav-link">👤 Profile</a>
+        </nav>
+      </div>
+      <div class="logout-wrap">
+        <button id="logout-btn" class="btn btn-secondary btn-block">Logout</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <h1 class="page-title">Home Feed</h1>
+
+      <!-- Compose Box -->
+      <section class="card">
+        <form id="compose-form">
+          <textarea id="post-content" class="input" placeholder="What's on your mind?"></textarea>
+          <div class="image-preview" id="image-preview">
+            <img id="preview-img" src="" alt="Preview" />
+          </div>
+          <div class="compose-actions">
+            <label class="file-label">
+              📷 Add Image
+              <input type="file" id="post-image" accept="image/*" hidden />
+            </label>
+            <button type="submit" class="btn" id="post-submit-btn">Post</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Feed -->
+      <div id="feed-container"></div>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    Auth.requireAuth();
+    const currentUser = Auth.getUser();
+
+    document.getElementById("logout-btn").addEventListener("click", Auth.logout);
+
+    const imageInput = document.getElementById("post-image");
+    const previewWrap = document.getElementById("image-preview");
+    const previewImg = document.getElementById("preview-img");
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files[0];
+      if (file) {
+        previewImg.src = URL.createObjectURL(file);
+        previewWrap.style.display = "block";
+      } else {
+        previewWrap.style.display = "none";
+      }
+    });
+
+    async function loadFeed() {
+      const container = document.getElementById("feed-container");
+      container.innerHTML = `<div class="empty-state">Loading posts...</div>`;
+      try {
+        const res = await API.getFeed();
+        const posts = Array.isArray(res) ? res : res.posts || res.data || [];
+        container.innerHTML = "";
+        if (posts.length === 0) {
+          container.innerHTML = `<div class="empty-state">No posts yet. Be the first to share something!</div>`;
+          return;
+        }
+        posts.forEach((post) => {
+          container.appendChild(renderPostCard(post, currentUser));
+        });
+      } catch (err) {
+        container.innerHTML = `<div class="empty-state">Failed to load feed.</div>`;
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById("compose-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const content = document.getElementById("post-content").value.trim();
+      const file = imageInput.files[0];
+      if (!content && !file) {
+        showToast("Please write something or attach an image.", true);
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("content", content);
+      formData.append("text", content);
+      if (file) formData.append("image", file);
+
+      const submitBtn = document.getElementById("post-submit-btn");
+      submitBtn.disabled = true;
+      try {
+        await API.createPost(formData);
+        document.getElementById("post-content").value = "";
+        imageInput.value = "";
+        previewWrap.style.display = "none";
+        showToast("Post published!");
+        await loadFeed();
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    loadFeed();
+  </script>
+</body>
+</html>
