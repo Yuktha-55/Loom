@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom — Settings</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div>
+        <a href="home.html" class="brand-logo">Loom</a>
+        <nav class="nav-links">
+          <a href="home.html" class="nav-link">🏠 Home</a>
+          <a href="search.html" class="nav-link">🔍 Search</a>
+          <a href="profile.html" class="nav-link">👤 Profile</a>
+          <a href="settings.html" class="nav-link active">⚙️ Settings</a>
+        </nav>
+      </div>
+      <div class="logout-wrap">
+        <button id="logout-btn" class="btn btn-secondary btn-block">Logout</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <h1 class="page-title">Settings</h1>
+
+      <!-- Account -->
+      <section class="card settings-card">
+        <h2>Account</h2>
+        <p class="section-desc">The details you signed up with.</p>
+        <div class="account-row"><span>Name</span><span id="acc-name">—</span></div>
+        <div class="account-row"><span>Username</span><span id="acc-username">—</span></div>
+        <div class="account-row"><span>Email</span><span id="acc-email">—</span></div>
+      </section>
+
+      <!-- Change password -->
+      <section class="card settings-card">
+        <h2>Change password</h2>
+        <p class="section-desc">You'll need your current password to set a new one.</p>
+        <form id="password-form" autocomplete="off">
+          <div class="form-group">
+            <label for="current-password">Current password</label>
+            <input type="password" id="current-password" class="input" autocomplete="current-password" required />
+          </div>
+          <div class="form-group">
+            <label for="new-password">New password</label>
+            <input type="password" id="new-password" class="input" minlength="8" autocomplete="new-password" required />
+            <div class="field-hint">At least 8 characters.</div>
+          </div>
+          <div class="form-group">
+            <label for="confirm-password">Confirm new password</label>
+            <input type="password" id="confirm-password" class="input" minlength="8" autocomplete="new-password" required />
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="show-passwords" /> Show passwords
+          </label>
+          <button type="submit" class="btn" id="password-submit-btn">Update password</button>
+        </form>
+      </section>
+
+      <!-- Logout -->
+      <section class="card settings-card">
+        <h2>Session</h2>
+        <p class="section-desc">Log out of Loom on this device.</p>
+        <button type="button" class="btn btn-danger" id="logout-settings-btn">Log out</button>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+    Auth.requireAuth();
+
+    function confirmLogout() {
+      if (confirm("Log out of Loom?")) Auth.logout();
+    }
+    document.getElementById("logout-btn").addEventListener("click", confirmLogout);
+    document.getElementById("logout-settings-btn").addEventListener("click", confirmLogout);
+
+    // ---- Account info ----
+    function renderAccount(user) {
+      if (!user) return;
+      document.getElementById("acc-name").textContent = user.name || "—";
+      document.getElementById("acc-username").textContent = user.username ? `@${user.username}` : "—";
+      document.getElementById("acc-email").textContent = user.email || "—";
+    }
+
+    renderAccount(Auth.getUser()); // instant, from the saved login
+    API.getMe()
+      .then((user) => {
+        renderAccount(user);
+        Auth.setUser({ ...Auth.getUser(), ...user });
+      })
+      .catch((err) => showToast(err.message, true));
+
+    // ---- Change password ----
+    const currentInput = document.getElementById("current-password");
+    const newInput = document.getElementById("new-password");
+    const confirmInput = document.getElementById("confirm-password");
+    const allPasswordInputs = [currentInput, newInput, confirmInput];
+
+    document.getElementById("show-passwords").addEventListener("change", (e) => {
+      allPasswordInputs.forEach((input) => {
+        input.type = e.target.checked ? "text" : "password";
+      });
+    });
+
+    document.getElementById("password-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const currentPassword = currentInput.value;
+      const newPassword = newInput.value;
+
+      if (newPassword.length < 8) {
+        showToast("New password must be at least 8 characters.", true);
+        return;
+      }
+      if (newPassword !== confirmInput.value) {
+        showToast("New passwords do not match.", true);
+        return;
+      }
+      if (newPassword === currentPassword) {
+        showToast("New password must be different from the current one.", true);
+        return;
+      }
+
+      const btn = document.getElementById("password-submit-btn");
+      btn.disabled = true;
+      try {
+        const res = await API.changePassword({ currentPassword, newPassword });
+        if (res.token) Auth.setToken(res.token); // old token stops working after a change
+        e.target.reset();
+        document.getElementById("show-passwords").checked = false;
+        allPasswordInputs.forEach((input) => (input.type = "password"));
+        showToast("Password updated!");
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

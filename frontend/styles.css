@@ -509,3 +509,14 @@ textarea.input {
     font-size: 0.85rem;
   }
 }
+
+/* Settings page */
+.settings-card { margin-bottom: 1.25rem; }
+.settings-card h2 { font-size: 1.1rem; margin-bottom: 0.25rem; }
+.settings-card .section-desc { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem; }
+.account-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--border); font-size: 0.95rem; }
+.account-row:first-of-type { border-top: none; }
+.account-row span:first-child { color: var(--text-muted); }
+.field-hint { color: var(--text-muted); font-size: 0.8rem; margin-top: 0.25rem; }
+.checkbox-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.9rem; color: var(--text-muted); cursor: pointer; }
+.checkbox-row input { width: auto; }

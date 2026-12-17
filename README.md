@@ -139,12 +139,16 @@ This starts the API and serves the frontend from the same server. Open:
 http://localhost:5000
 ```
 
+Open the app through this address (not Live Server) so the frontend and API share one origin.
+
 ## API Routes
 
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/auth/register` | Register a new user |
 | POST | `/api/auth/login` | Log in |
+| PATCH | `/api/auth/change-password` | Change password (needs current password) |
+| GET | `/api/health` | Check the API and database connection |
 | GET | `/api/users/me` | Get logged-in user's profile |
 | PATCH | `/api/users/me` | Update profile |
 | GET | `/api/users/search?q=` | Search users |
