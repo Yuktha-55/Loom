@@ -1,8 +1,9 @@
 
 import express from "express";
 import dotenv from "dotenv";
-import cors from "cors";
 import helmet from "helmet";
+import path from "path";
+import { fileURLToPath } from "url";
 
 import connectDB from "./config/db.js";
 
@@ -13,28 +14,31 @@ import postRoutes from "./routes/postRoutes.js";
 dotenv.config();
 
 const app = express();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-app.use(helmet());
-
-app.use(cors({
-  origin: process.env.CLIENT_URL
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'"]
+    }
+  }
 }));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve uploaded images
-app.use("/uploads", express.static("backend/uploads"));
-
-// Main route
-app.get("/", (req, res) => {
-  res.send("Welcome to Loom API!");
-});
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/posts", postRoutes);
+
+// Serve the frontend from the same origin as the API.
+app.use(express.static(path.resolve(__dirname, "../frontend")));
 
 // Handle upload errors
 app.use((err, req, res, next) => {

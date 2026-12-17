@@ -47,11 +47,12 @@ router.post("/upload", protect, upload.single("image"), (req, res) => {
 });
 
 // CREATE POST
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, upload.single("image"), async (req, res) => {
   try {
-    const { content, image } = req.body;
+    const { content, image, text } = req.body;
+    const postContent = (content || text || "").trim();
 
-    if ((!content || !content.trim()) && !image) {
+    if (!postContent && !image && !req.file) {
       return res.status(400).json({
         message: "A post must contain text or an image."
       });
@@ -59,8 +60,8 @@ router.post("/", protect, async (req, res) => {
 
     const post = await Post.create({
       user: req.user._id,
-      content: content || "",
-      image: image || ""
+      content: postContent,
+      image: req.file ? `/uploads/${req.file.filename}` : (image || "")
     });
 
     await post.populate("user", "username name profilePicture");
@@ -121,7 +122,8 @@ router.post("/:id/like", protect, async (req, res) => {
     res.json({
       message: alreadyLiked ? "Post unliked." : "Post liked!",
       liked: !alreadyLiked,
-      likesCount: post.likes.length
+      likesCount: post.likes.length,
+      likes: post.likes
     });
   } catch (error) {
     res.status(500).json({ message: "Could not update like." });

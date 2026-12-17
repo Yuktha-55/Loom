@@ -120,19 +120,20 @@ Create a `.env` file in the root directory:
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/loom
 JWT_SECRET=your_secret_key
-CLIENT_URL=http://127.0.0.1:5500
 NODE_ENV=development
 ```
 
 Replace `your_secret_key` with a secure, randomly generated secret.
 
-**4. Start the backend server**
+Make sure MongoDB is running before starting Loom.
+
+**4. Start Loom**
 
 ```bash
 npm run dev
 ```
 
-The backend server will run at:
+This starts the API and serves the frontend from the same server. Open:
 
 ```text
 http://localhost:5000

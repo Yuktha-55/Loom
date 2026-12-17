@@ -3,6 +3,8 @@ import express from "express";
 import mongoose from "mongoose";
 import User from "../models/User.js";
 import protect from "../middleware/authMiddleware.js";
+import upload from "../config/multer.js";
+import Post from "../models/post.js";
 
 const router = express.Router();
 
@@ -49,7 +51,7 @@ router.get("/me", protect, async (req, res) => {
 });
 
 // EDIT LOGGED-IN USER PROFILE
-router.patch("/me", protect, async (req, res) => {
+router.patch("/me", protect, upload.single("profilePicture"), async (req, res) => {
   try {
     const { name, bio, profilePicture } = req.body;
 
@@ -70,6 +72,10 @@ router.patch("/me", protect, async (req, res) => {
 
     if (profilePicture !== undefined) {
       updates.profilePicture = profilePicture.trim();
+    }
+
+    if (req.file) {
+      updates.profilePicture = `/uploads/${req.file.filename}`;
     }
 
     if (Object.keys(updates).length === 0) {
@@ -114,15 +120,22 @@ router.post("/:id/follow", protect, async (req, res) => {
       return res.status(404).json({ message: "User not found." });
     }
 
-    await User.findByIdAndUpdate(req.user._id, {
-      $addToSet: { following: targetUser._id }
-    });
+    const isFollowing = req.user.following.some(
+      id => id.toString() === targetUser._id.toString()
+    );
 
-    await User.findByIdAndUpdate(targetUser._id, {
-      $addToSet: { followers: req.user._id }
-    });
+    if (isFollowing) {
+      await User.findByIdAndUpdate(req.user._id, { $pull: { following: targetUser._id } });
+      await User.findByIdAndUpdate(targetUser._id, { $pull: { followers: req.user._id } });
+    } else {
+      await User.findByIdAndUpdate(req.user._id, { $addToSet: { following: targetUser._id } });
+      await User.findByIdAndUpdate(targetUser._id, { $addToSet: { followers: req.user._id } });
+    }
 
-    res.json({ message: "User followed successfully!" });
+    res.json({
+      message: isFollowing ? "User unfollowed successfully!" : "User followed successfully!",
+      following: !isFollowing
+    });
   } catch (error) {
     res.status(500).json({ message: "Could not follow user." });
   }
@@ -164,9 +177,11 @@ router.delete("/:id/follow", protect, async (req, res) => {
 // GET PUBLIC USER PROFILE
 router.get("/:username", async (req, res) => {
   try {
-    const user = await User.findOne({
-      username: req.params.username.toLowerCase()
-    }).select("-email -password");
+    const lookup = mongoose.isValidObjectId(req.params.username)
+      ? { _id: req.params.username }
+      : { username: req.params.username.toLowerCase() };
+
+    const user = await User.findOne(lookup).select("-email -password");
 
     if (!user) {
       return res.status(404).json({
@@ -174,7 +189,12 @@ router.get("/:username", async (req, res) => {
       });
     }
 
-    res.json(user);
+    const posts = await Post.find({ user: user._id })
+      .populate("user", "username name profilePicture")
+      .populate("comments.user", "username name profilePicture")
+      .sort({ createdAt: -1 });
+
+    res.json({ user, posts });
   } catch (error) {
     res.status(500).json({
       message: "Could not retrieve user profile."
